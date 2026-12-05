@@ -38,4 +38,17 @@ func main() {
 	queue := kiln.NewMySQL(db, handler, 1, 100*time.Millisecond)
 	queue.Start()
 	defer queue.Shutdown()
+
+	msg := &kiln.TaskMessage{
+		Type:    "smoke",
+		Payload: []byte(`{"step":1}`),
+	}
+	enqueueCtx, cancelEnqueue := context.WithTimeout(context.Background(), 5*time.Second)
+	err = queue.Enqueue(enqueueCtx, msg)
+	cancelEnqueue()
+	if err != nil {
+		log.Fatalf("enqueue error: %v", err)
+	}
+	fmt.Printf("ID: %d\n", msg.ID)
+
 }
