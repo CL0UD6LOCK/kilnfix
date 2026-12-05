@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/CL0UD6LOCK/kiln"
+
 	_ "github.com/go-sql-driver/mysql"
 )
 
@@ -28,5 +30,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("ping MySQL: %v", err)
 	}
+	handler := func(_ context.Context, msg *kiln.TaskMessage) error {
+		fmt.Println("task ID: ", msg.ID)
+		return nil
+	}
 
+	queue := kiln.NewMySQL(db, handler, 1, 100*time.Millisecond)
+	queue.Start()
+	defer queue.Shutdown()
 }
