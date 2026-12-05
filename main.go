@@ -69,7 +69,7 @@ func main() {
 		case <-waitCtx.Done():
 			log.Fatalf("wait for task %d: %v", msg.ID, waitCtx.Err())
 		case <-time.After(100 * time.Millisecond):
-			continue
+
 		}
 	}
 
