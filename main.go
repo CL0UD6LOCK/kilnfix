@@ -51,4 +51,26 @@ func main() {
 	}
 	fmt.Printf("ID: %d\n", msg.ID)
 
+	waitCtx, cancelWait := context.WithTimeout(context.Background(), 5*time.Second)
+	for {
+		var status string
+		err := db.QueryRowContext(waitCtx, "SELECT status FROM tasks WHERE id = ?", msg.ID).Scan(&status)
+		if err != nil {
+			log.Fatalf("queryrowcontext error: %v", err)
+		}
+		if status == "succeeded" {
+			cancelWait()
+			break
+		}
+		if status == "failed" {
+			log.Fatalf("id %d failed", msg.ID)
+		}
+		select {
+		case <-waitCtx.Done():
+			log.Fatalf("wait for task %d: %v", msg.ID, waitCtx.Err())
+		case <-time.After(100 * time.Millisecond):
+			continue
+		}
+	}
+
 }
