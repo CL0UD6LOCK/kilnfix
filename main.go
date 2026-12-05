@@ -24,7 +24,7 @@ func main() {
 	cancel() //释放withtimeout的超时计时器
 
 	if err != nil {
-		log.Fatal("ping MySQL: %v", err)
+		log.Fatalf("ping MySQL: %v", err)
 	}
 
 }
