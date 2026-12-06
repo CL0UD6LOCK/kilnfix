@@ -43,7 +43,7 @@ func main() {
 	runID, taskID, err := startWorkflow(startCtx, db, queue)
 	cancelStart()
 	if err != nil {
-		log.Fatalf(err.Error())
+		log.Fatal(err)
 	}
 	fmt.Printf("run ID: %d, task ID: %d\n", runID, taskID)
 
