@@ -36,9 +36,45 @@ func startWorkflow(ctx context.Context, db *sql.DB, queue *kiln.Queue) (int64, i
 	return runID, msg.ID, nil
 }
 
-func handleWorkflowStep(_ context.Context, msg *kiln.TaskMessage) error {
-	fmt.Println("task ID: ", msg.ID)
-	return nil
+func newWorkflowStepHandler(db *sql.DB) kiln.Handler {
+	return func(ctx context.Context, msg *kiln.TaskMessage) error {
+		var fields map[string]int64
+		if err := json.Unmarshal(msg.Payload, &fields); err != nil {
+			return fmt.Errorf("decode workflow payload: %w", err)
+		}
+
+		runID, step := fields["run_id"], fields["step"]
+		if runID <= 0 || step != 1 {
+			return fmt.Errorf("invalid first step: run_id=%d, step=%d", runID, step)
+		}
+
+		result, err := db.ExecContext(ctx,
+			"UPDATE workflow_runs SET completed_step = 1 WHERE id = ? AND completed_step = 0",
+			runID,
+		)
+		if err != nil {
+			return fmt.Errorf("complete step 1 for run %d: %w", runID, err)
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("check step 1 update for run %d: %w", runID, err)
+		}
+		if rows == 1 {
+			return nil
+		}
+
+		var completedStep int
+		err = db.QueryRowContext(ctx,
+			"SELECT completed_step FROM workflow_runs WHERE id = ?", runID,
+		).Scan(&completedStep)
+		if err != nil {
+			return fmt.Errorf("read progress for run %d: %w", runID, err)
+		}
+		if completedStep < 1 {
+			return fmt.Errorf("step 1 did not advance run %d", runID)
+		}
+		return nil
+	}
 }
 
 func waitForTask(ctx context.Context, db *sql.DB, taskID int64) error {

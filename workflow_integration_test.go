@@ -71,7 +71,7 @@ func TestWorkerCompletesFirstStep(t *testing.T) {
 	defer cancel()
 	db := openIsolatedWorkflowTestDB(t, ctx)
 
-	queue := kiln.NewMySQL(db, handleWorkflowStep, 1, 100*time.Millisecond)
+	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db), 1, 100*time.Millisecond)
 	runID, taskID, err := startWorkflow(ctx, db, queue)
 	if err != nil {
 		t.Fatal(err)
