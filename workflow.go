@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 
 	"github.com/CL0UD6LOCK/kiln"
 )
@@ -13,16 +12,16 @@ import (
 func startWorkflow(ctx context.Context, db *sql.DB, queue *kiln.Queue) (int64, int64, error) {
 	result, err := db.ExecContext(ctx, "INSERT INTO workflow_runs (completed_step) VALUES (DEFAULT)")
 	if err != nil {
-		log.Fatalf("create workflow run: %v", err)
+		return 0, 0, fmt.Errorf("create workflow run: %w", err)
 	}
 	runID, err := result.LastInsertId()
 	if err != nil {
-		log.Fatalf("get workflow run ID: %v", err)
+		return 0, 0, fmt.Errorf("get workflow run: %w", err)
 	}
 
 	payload, err := json.Marshal(map[string]int64{"run_id": runID, "step": 1})
 	if err != nil {
-		log.Fatalf("encode workflow payload: %v", err)
+		return 0, 0, fmt.Errorf("encode workflow payload: %w", err)
 	}
 
 	msg := &kiln.TaskMessage{
