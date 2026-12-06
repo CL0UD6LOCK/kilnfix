@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -39,9 +40,25 @@ func main() {
 	queue.Start()
 	defer queue.Shutdown()
 
+	createCtx, cancelCreate := context.WithTimeout(context.Background(), 5*time.Second)
+	result, err := db.ExecContext(createCtx, "INSERT INTO workflow_runs (completed_step) VALUES (DEFAULT)")
+	cancelCreate()
+	if err != nil {
+		log.Fatalf("create workflow run: %v", err)
+	}
+	runID, err := result.LastInsertId()
+	if err != nil {
+		log.Fatalf("get workflow run ID: %v", err)
+	}
+
+	payload, err := json.Marshal(map[string]int64{"run_id": runID, "step": 1})
+	if err != nil {
+		log.Fatalf("encode workflow payload: %v", err)
+	}
+
 	msg := &kiln.TaskMessage{
 		Type:    "smoke",
-		Payload: []byte(`{"step":1}`),
+		Payload: payload,
 	}
 	enqueueCtx, cancelEnqueue := context.WithTimeout(context.Background(), 5*time.Second)
 	err = queue.Enqueue(enqueueCtx, msg)
