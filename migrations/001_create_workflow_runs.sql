@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    completed_step  INT             NOT NULL DEFAULT 0,
+    created_at      DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
