@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -40,38 +39,18 @@ func main() {
 	queue.Start()
 	defer queue.Shutdown()
 
-	createCtx, cancelCreate := context.WithTimeout(context.Background(), 5*time.Second)
-	result, err := db.ExecContext(createCtx, "INSERT INTO workflow_runs (completed_step) VALUES (DEFAULT)")
-	cancelCreate()
+	startCtx, cancelStart := context.WithTimeout(context.Background(), 5*time.Second)
+	runID, taskID, err := startWorkflow(startCtx, db, queue)
+	cancelStart()
 	if err != nil {
-		log.Fatalf("create workflow run: %v", err)
+		log.Fatalf(err.Error())
 	}
-	runID, err := result.LastInsertId()
-	if err != nil {
-		log.Fatalf("get workflow run ID: %v", err)
-	}
-
-	payload, err := json.Marshal(map[string]int64{"run_id": runID, "step": 1})
-	if err != nil {
-		log.Fatalf("encode workflow payload: %v", err)
-	}
-
-	msg := &kiln.TaskMessage{
-		Type:    "smoke",
-		Payload: payload,
-	}
-	enqueueCtx, cancelEnqueue := context.WithTimeout(context.Background(), 5*time.Second)
-	err = queue.Enqueue(enqueueCtx, msg)
-	cancelEnqueue()
-	if err != nil {
-		log.Fatalf("enqueue error: %v", err)
-	}
-	fmt.Printf("ID: %d\n", msg.ID)
+	fmt.Printf("run ID: %d, task ID: %d\n", runID, taskID)
 
 	waitCtx, cancelWait := context.WithTimeout(context.Background(), 5*time.Second)
 	for {
 		var status string
-		err := db.QueryRowContext(waitCtx, "SELECT status FROM tasks WHERE id = ?", msg.ID).Scan(&status)
+		err := db.QueryRowContext(waitCtx, "SELECT status FROM tasks WHERE id = ?", taskID).Scan(&status)
 		if err != nil {
 			log.Fatalf("queryrowcontext error: %v", err)
 		}
@@ -80,11 +59,11 @@ func main() {
 			break
 		}
 		if status == "failed" {
-			log.Fatalf("id %d failed", msg.ID)
+			log.Fatalf("id %d failed", taskID)
 		}
 		select {
 		case <-waitCtx.Done():
-			log.Fatalf("wait for task %d: %v", msg.ID, waitCtx.Err())
+			log.Fatalf("wait for task %d: %v", taskID, waitCtx.Err())
 		case <-time.After(100 * time.Millisecond):
 
 		}
