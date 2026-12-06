@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"log"
 	"os"
 	"testing"
 	"time"
@@ -39,5 +41,26 @@ func TestStartWorkflowEnqueuesFirstStep(t *testing.T) {
 	}
 	if completedStep != 0 {
 		t.Fatalf("completed_step = %d, want 0", completedStep)
+	}
+
+	var status string
+	var payload []byte
+	err = db.QueryRowContext(ctx, "SELECT status, payload FROM tasks WHERE id = ?", taskID).Scan(&status, &payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var fields map[string]int64
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if status == "pending" {
+		t.Fatalf("worker not start")
+	}
+	if fields["run_id"] == runID {
+		log.Fatalf("worker just created")
+	}
+	if fields["step"] == 1 {
+		log.Fatalf("first step enqueued")
 	}
 }
