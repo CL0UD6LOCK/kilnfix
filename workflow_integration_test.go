@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"log"
 	"os"
 	"testing"
 	"time"
@@ -54,13 +53,13 @@ func TestStartWorkflowEnqueuesFirstStep(t *testing.T) {
 	if err := json.Unmarshal(payload, &fields); err != nil {
 		t.Fatal(err)
 	}
-	if status == "pending" {
-		t.Fatalf("worker not start")
+	if status != "pending" {
+		t.Fatalf("task status = %q, want pending", status)
 	}
-	if fields["run_id"] == runID {
-		log.Fatalf("worker just created")
+	if fields["run_id"] != runID {
+		t.Fatalf("payload run_id = %d, want %d", fields["run_id"], runID)
 	}
-	if fields["step"] == 1 {
-		log.Fatalf("first step enqueued")
+	if fields["step"] != 1 {
+		t.Fatalf("payload step = %d, want 1", fields["step"])
 	}
 }
