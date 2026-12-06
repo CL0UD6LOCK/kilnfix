@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log"
-	"time"
 
 	"github.com/CL0UD6LOCK/kiln"
 )
@@ -29,8 +29,9 @@ func startWorkflow(ctx context.Context, db *sql.DB, queue *kiln.Queue) (int64, i
 		Type:    "smoke",
 		Payload: payload,
 	}
-	enqueueCtx, cancelEnqueue := context.WithTimeout(context.Background(), 5*time.Second)
-	err = queue.Enqueue(enqueueCtx, msg)
-	cancelEnqueue()
-	return runID, msg.ID, err
+	err = queue.Enqueue(ctx, msg)
+	if err != nil {
+		return 0, 0, fmt.Errorf("create workflow run: %w", err)
+	}
+	return runID, msg.ID, nil
 }
