@@ -30,12 +30,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("ping MySQL: %v", err)
 	}
-	handler := func(_ context.Context, msg *kiln.TaskMessage) error {
-		fmt.Println("task ID: ", msg.ID)
-		return nil
-	}
-
-	queue := kiln.NewMySQL(db, handler, 1, 100*time.Millisecond)
+	queue := kiln.NewMySQL(db, handleWorkflowStep, 1, 100*time.Millisecond)
 	queue.Start()
 	defer queue.Shutdown()
 
@@ -48,25 +43,9 @@ func main() {
 	fmt.Printf("run ID: %d, task ID: %d\n", runID, taskID)
 
 	waitCtx, cancelWait := context.WithTimeout(context.Background(), 5*time.Second)
-	for {
-		var status string
-		err := db.QueryRowContext(waitCtx, "SELECT status FROM tasks WHERE id = ?", taskID).Scan(&status)
-		if err != nil {
-			log.Fatalf("queryrowcontext error: %v", err)
-		}
-		if status == "succeeded" {
-			cancelWait()
-			break
-		}
-		if status == "failed" {
-			log.Fatalf("id %d failed", taskID)
-		}
-		select {
-		case <-waitCtx.Done():
-			log.Fatalf("wait for task %d: %v", taskID, waitCtx.Err())
-		case <-time.After(100 * time.Millisecond):
-
-		}
+	err = waitForTask(waitCtx, db, taskID)
+	cancelWait()
+	if err != nil {
+		log.Fatal(err)
 	}
-
 }

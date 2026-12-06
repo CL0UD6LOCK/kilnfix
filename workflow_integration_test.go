@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/CL0UD6LOCK/kiln"
+	"github.com/go-sql-driver/mysql"
 )
 
 func TestStartWorkflowEnqueuesFirstStep(t *testing.T) {
@@ -62,4 +64,80 @@ func TestStartWorkflowEnqueuesFirstStep(t *testing.T) {
 	if fields["step"] != 1 {
 		t.Fatalf("payload step = %d, want 1", fields["step"])
 	}
+}
+
+func TestWorkerCompletesFirstStep(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db := openIsolatedWorkflowTestDB(t, ctx)
+
+	queue := kiln.NewMySQL(db, handleWorkflowStep, 1, 100*time.Millisecond)
+	runID, taskID, err := startWorkflow(ctx, db, queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue.Start()
+	t.Cleanup(queue.Shutdown)
+	if err := waitForTask(ctx, db, taskID); err != nil {
+		t.Fatal(err)
+	}
+
+	var completedStep int
+	err = db.QueryRowContext(ctx, "SELECT completed_step FROM workflow_runs WHERE id = ?", runID).Scan(&completedStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if completedStep != 1 {
+		t.Fatalf("run %d completed_step = %d, want 1 after task %d succeeded", runID, completedStep, taskID)
+	}
+}
+
+func openIsolatedWorkflowTestDB(t *testing.T, ctx context.Context) *sql.DB {
+	t.Helper()
+	dsn := os.Getenv("KILNFIX_TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("KILNFIX_TEST_MYSQL_DSN is not set")
+	}
+	config, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		t.Fatalf("parse test DSN: %v", err)
+	}
+	config.DBName = ""
+	admin, err := sql.Open("mysql", config.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.Close() })
+
+	name := "kilnfix_test_" + rand.Text()
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE `"+name+"`"); err != nil {
+		t.Fatalf("create isolated test database: %v", err)
+	}
+	t.Cleanup(func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := admin.ExecContext(cleanupCtx, "DROP DATABASE `"+name+"`"); err != nil {
+			t.Errorf("drop isolated test database %s: %v", name, err)
+		}
+	})
+
+	config.DBName = name
+	db, err := sql.Open("mysql", config.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	for _, path := range []string{
+		"migrations/000_create_kiln_tasks.sql",
+		"migrations/001_create_workflow_runs.sql",
+	} {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, string(migration)); err != nil {
+			t.Fatalf("apply %s: %v", path, err)
+		}
+	}
+	return db
 }
