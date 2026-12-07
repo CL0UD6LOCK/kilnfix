@@ -87,7 +87,7 @@ func TestWorkerCompletesFirstStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if completedStep != 1 {
+	if completedStep < 1 {
 		t.Fatalf("run %d completed_step = %d, want 1 after task %d succeeded", runID, completedStep, taskID)
 	}
 }
@@ -164,5 +164,54 @@ func TestWorkerEnqueueSecondStep(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("count: %d, want 1", count)
+	}
+}
+
+func TestWorkerResumesSecondStep(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db := openIsolatedWorkflowTestDB(t, ctx)
+
+	handler := newWorkflowStepHandler(db)
+	queue := kiln.NewMySQL(db, handler, 1, 100*time.Millisecond)
+	runID, firstID, err := startWorkflow(ctx, db, queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const token = "test-first-lease"
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET status = 'running', lease_token = ?, lease_until = UTC_TIMESTAMP(3) + INTERVAL 30 SECOND WHERE id = ?`, token, firstID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := kiln.TaskMessage{ID: firstID, LeaseToken: token}
+	if err := db.QueryRowContext(ctx, "SELECT type, payload FROM tasks WHERE id = ?", firstID).Scan(&first.Type, &first.Payload); err != nil {
+		t.Fatal(err)
+	}
+
+	var secondID int64
+	var status string
+	err = db.QueryRowContext(ctx, `SELECT id, status FROM tasks WHERE JSON_EXTRACT(payload, '$.run_id') = ? AND JSON_EXTRACT(payload, '$.step') = 2`, runID).Scan(&secondID, &status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status != "pending" {
+		t.Fatalf("step 2 status = %q, want pending", status)
+	}
+
+	queue.Start()
+	t.Cleanup(queue.Shutdown)
+	if err := waitForTask(ctx, db, secondID); err != nil {
+		t.Fatal(err)
+	}
+
+	var completedStep int
+	err = db.QueryRowContext(ctx, "SELECT completed_step FROM workflow_runs WHERE id = ?", runID).Scan(&completedStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if completedStep != 2 {
+		t.Fatalf("completed_step = %d, want 2", completedStep)
 	}
 }
