@@ -158,7 +158,10 @@ func TestWorkerEnqueueSecondStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE JSON_EXTRACT(payload, '$.run_id') = ? AND JSON_EXTRACT(payload, '$.step') = 2", runID).Scan(count)
+	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE JSON_EXTRACT(payload, '$.run_id') = ? AND JSON_EXTRACT(payload, '$.step') = 2", runID).Scan(&count)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if count != 1 {
 		t.Fatalf("count: %d, want 1", count)
 	}
