@@ -141,3 +141,25 @@ func openIsolatedWorkflowTestDB(t *testing.T, ctx context.Context) *sql.DB {
 	}
 	return db
 }
+
+func TestWorkerEnqueueSecondStep(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db := openIsolatedWorkflowTestDB(t, ctx)
+
+	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db), 1, 100*time.Millisecond)
+	runID, taskID, err := startWorkflow(ctx, db, queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue.Start()
+	t.Cleanup(queue.Shutdown)
+	if err := waitForTask(ctx, db, taskID); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE JSON_EXTRACT(payload, '$.run_id') = ? AND JSON_EXTRACT(payload, '$.step') = 2", runID).Scan(count)
+	if count != 1 {
+		t.Fatalf("count: %d, want 1", count)
+	}
+}
