@@ -88,7 +88,7 @@ func TestWorkerCompletesFirstStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	if completedStep < 1 {
-		t.Fatalf("run %d completed_step = %d, want 1 after task %d succeeded", runID, completedStep, taskID)
+		t.Fatalf("run %d completed_step = %d, want at least 1 after task %d succeeded", runID, completedStep, taskID)
 	}
 }
 
@@ -187,6 +187,9 @@ func TestWorkerResumesSecondStep(t *testing.T) {
 
 	first := kiln.TaskMessage{ID: firstID, LeaseToken: token}
 	if err := db.QueryRowContext(ctx, "SELECT type, payload FROM tasks WHERE id = ?", firstID).Scan(&first.Type, &first.Payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := handler(ctx, &first); err != nil {
 		t.Fatal(err)
 	}
 

@@ -44,13 +44,13 @@ func newWorkflowStepHandler(db *sql.DB) kiln.Handler {
 		}
 
 		runID, step := fields["run_id"], fields["step"]
-		if runID <= 0 || step != 1 {
-			return fmt.Errorf("invalid first step: run_id=%d, step=%d", runID, step)
+		if runID <= 0 || (step != 1 && step != 2) {
+			return fmt.Errorf("invalid workflow step: run_id=%d, step=%d", runID, step)
 		}
 
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
-			return fmt.Errorf("begin step 1 transaction for run %d: %w", runID, err)
+			return fmt.Errorf("begin step %d transaction for run %d: %w", step, runID, err)
 		}
 		defer tx.Rollback()
 
@@ -66,38 +66,43 @@ func newWorkflowStepHandler(db *sql.DB) kiln.Handler {
 			return fmt.Errorf("task %d has no valid lease", msg.ID)
 		}
 
-		result, err := tx.ExecContext(ctx, "UPDATE workflow_runs SET completed_step = 1 WHERE id = ? AND completed_step = 0", runID)
+		result, err := tx.ExecContext(ctx,
+			"UPDATE workflow_runs SET completed_step = ? WHERE id = ? AND completed_step = ?",
+			step, runID, step-1,
+		)
 		if err != nil {
-			return fmt.Errorf("complete step 1 for run %d: %w", runID, err)
+			return fmt.Errorf("complete step %d for run %d: %w", step, runID, err)
 		}
 		rows, err := result.RowsAffected()
 		if err != nil {
-			return fmt.Errorf("check step 1 update for run %d: %w", runID, err)
+			return fmt.Errorf("check step %d update for run %d: %w", step, runID, err)
 		}
 		if rows == 0 {
-			var completedStep int
+			var completedStep int64
 			err = tx.QueryRowContext(ctx, "SELECT completed_step FROM workflow_runs WHERE id = ?", runID).Scan(&completedStep)
 			if err != nil {
 				return fmt.Errorf("read progress for run %d: %w", runID, err)
 			}
-			if completedStep < 1 {
-				return fmt.Errorf("step 1 did not advance run %d", runID)
+			if completedStep < step {
+				return fmt.Errorf("step %d did not advance run %d", step, runID)
 			}
 			return nil
 		}
-		payload, err := json.Marshal(map[string]int64{"run_id": runID, "step": 2})
-		if err != nil {
-			return fmt.Errorf("encode step 2 payload for run %d: %w", runID, err)
-		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO tasks (type, payload, run_at) VALUES (?,?,UTC_TIMESTAMP(3))", msg.Type, string(payload))
-		if err != nil {
-			return fmt.Errorf("enqueue step 2 for run %d: %w", runID, err)
+		if step == 1 {
+			payload, err := json.Marshal(map[string]int64{"run_id": runID, "step": 2})
+			if err != nil {
+				return fmt.Errorf("encode step 2 payload for run %d: %w", runID, err)
+			}
+			_, err = tx.ExecContext(ctx, "INSERT INTO tasks (type, payload, run_at) VALUES (?,?,UTC_TIMESTAMP(3))", msg.Type, string(payload))
+			if err != nil {
+				return fmt.Errorf("enqueue step 2 for run %d: %w", runID, err)
+			}
 		}
 		if !leaseUntil.Time.After(time.Now().UTC()) {
-			return fmt.Errorf("task %d lease expired during handoff", msg.ID)
+			return fmt.Errorf("task %d lease expired before commit", msg.ID)
 		}
 		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit step 1 handoff for run %d: %w", runID, err)
+			return fmt.Errorf("commit step %d for run %d: %w", step, runID, err)
 		}
 
 		return nil
