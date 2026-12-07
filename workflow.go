@@ -99,6 +99,7 @@ func newWorkflowStepHandler(db *sql.DB) kiln.Handler {
 		if err := tx.Commit(); err != nil {
 			return fmt.Errorf("commit step 1 handoff for run %d: %w", runID, err)
 		}
+
 		return nil
 	}
 }
