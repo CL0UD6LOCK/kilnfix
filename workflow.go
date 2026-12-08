@@ -48,6 +48,18 @@ func newWorkflowStepHandler(db *sql.DB, run func(context.Context, string) ([]byt
 			return fmt.Errorf("invalid workflow step: run_id=%d, step=%d", runID, step)
 		}
 
+		const revision = "e08319a"
+		var output []byte
+		var exitCode int
+
+		if step == 1 {
+			var runErr error
+			output, exitCode, runErr = run(ctx, revision)
+			if runErr != nil {
+				return fmt.Errorf("run experiment for run %d: %w", runID, runErr)
+			}
+		}
+
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
 			return fmt.Errorf("begin step %d transaction for run %d: %w", step, runID, err)
@@ -89,6 +101,13 @@ func newWorkflowStepHandler(db *sql.DB, run func(context.Context, string) ([]byt
 			return nil
 		}
 		if step == 1 {
+			_, err := tx.ExecContext(ctx,
+				"INSERT INTO workflow_experiments (run_id, step, revision, exit_code, output) VALUES (?, ?, ?, ?, ?)",
+				runID, step, revision, exitCode, output,
+			)
+			if err != nil {
+				return fmt.Errorf("save experiment for run %d: %w", runID, err)
+			}
 			payload, err := json.Marshal(map[string]int64{"run_id": runID, "step": 2})
 			if err != nil {
 				return fmt.Errorf("encode step 2 payload for run %d: %w", runID, err)
