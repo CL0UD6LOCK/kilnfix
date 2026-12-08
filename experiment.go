@@ -11,8 +11,11 @@ func runExperiment(ctx context.Context, revision string) ([]byte, int, error) {
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		var exitErr *exec.ExitError
+		if ctx.Err() != nil {
+			return []byte(ctx.Err().Error()), -1, err
+		}
 		if errors.As(err, &exitErr) {
-			return nil, exitErr.ExitCode(), err
+			return output, exitErr.ExitCode(), nil
 		}
 		return nil, -1, err
 	}
