@@ -12,7 +12,7 @@ func runExperiment(ctx context.Context, revision string) ([]byte, int, error) {
 	if err != nil {
 		var exitErr *exec.ExitError
 		if ctx.Err() != nil {
-			return []byte(ctx.Err().Error()), -1, err
+			return output, -1, ctx.Err()
 		}
 		if errors.As(err, &exitErr) {
 			return output, exitErr.ExitCode(), nil
