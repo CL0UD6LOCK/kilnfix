@@ -71,7 +71,7 @@ func TestWorkerCompletesFirstStep(t *testing.T) {
 	defer cancel()
 	db := openIsolatedWorkflowTestDB(t, ctx)
 
-	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db), 1, 100*time.Millisecond)
+	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db, fakeRunExperiment), 1, 100*time.Millisecond)
 	runID, taskID, err := startWorkflow(ctx, db, queue)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestWorkerEnqueueSecondStep(t *testing.T) {
 	defer cancel()
 	db := openIsolatedWorkflowTestDB(t, ctx)
 
-	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db), 1, 100*time.Millisecond)
+	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db, fakeRunExperiment), 1, 100*time.Millisecond)
 	runID, taskID, err := startWorkflow(ctx, db, queue)
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestWorkerResumesSecondStep(t *testing.T) {
 	defer cancel()
 	db := openIsolatedWorkflowTestDB(t, ctx)
 
-	handler := newWorkflowStepHandler(db)
+	handler := newWorkflowStepHandler(db, fakeRunExperiment)
 	queue := kiln.NewMySQL(db, handler, 1, 100*time.Millisecond)
 	runID, firstID, err := startWorkflow(ctx, db, queue)
 	if err != nil {
@@ -218,4 +218,8 @@ func TestWorkerResumesSecondStep(t *testing.T) {
 	if completedStep != 2 {
 		t.Fatalf("completed_step = %d, want 2", completedStep)
 	}
+}
+
+func fakeRunExperiment(_ context.Context, _ string) ([]byte, int, error) {
+	return []byte("no task available"), 1, nil
 }
