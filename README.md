@@ -2,4 +2,4 @@
 
 SOURCE migrations/000_create_kiln_tasks.sql
 SOURCE migrations/001_create_workflow_runs.sql
-SOURCE imgrations/002_create_workflow_experiments.sql
+SOURCE migrations/002_create_workflow_experiments.sql

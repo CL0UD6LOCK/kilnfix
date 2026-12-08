@@ -36,7 +36,7 @@ func startWorkflow(ctx context.Context, db *sql.DB, queue *kiln.Queue) (int64, i
 	return runID, msg.ID, nil
 }
 
-func newWorkflowStepHandler(db *sql.DB) kiln.Handler {
+func newWorkflowStepHandler(db *sql.DB, run func(context.Context, string) ([]byte, int, error)) kiln.Handler {
 	return func(ctx context.Context, msg *kiln.TaskMessage) error {
 		var fields map[string]int64
 		if err := json.Unmarshal(msg.Payload, &fields); err != nil {

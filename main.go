@@ -30,7 +30,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("ping MySQL: %v", err)
 	}
-	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db), 1, 100*time.Millisecond)
+	queue := kiln.NewMySQL(db, newWorkflowStepHandler(db, runExperiment(ctx, "e08319a")), 1, 100*time.Millisecond)
 	queue.Start()
 	defer queue.Shutdown()
 
