@@ -130,6 +130,7 @@ func openIsolatedWorkflowTestDB(t *testing.T, ctx context.Context) *sql.DB {
 	for _, path := range []string{
 		"migrations/000_create_kiln_tasks.sql",
 		"migrations/001_create_workflow_runs.sql",
+		"migrations/002_create_workflow_experiments.sql",
 	} {
 		migration, err := os.ReadFile(path)
 		if err != nil {
