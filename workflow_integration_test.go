@@ -90,6 +90,13 @@ func TestWorkerCompletesFirstStep(t *testing.T) {
 	if completedStep < 1 {
 		t.Fatalf("run %d completed_step = %d, want at least 1 after task %d succeeded", runID, completedStep, taskID)
 	}
+	var revision string
+	var exitCode int
+	var output []byte
+	err = db.QueryRowContext(ctx, "SELECT revision,exit_code,output FROM workflow_experiments WHERE id = ? AND completed_step = ?", runID, 1).Scan(&revision, &exitCode, &output)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func openIsolatedWorkflowTestDB(t *testing.T, ctx context.Context) *sql.DB {
