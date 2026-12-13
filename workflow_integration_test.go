@@ -93,7 +93,7 @@ func TestWorkerCompletesFirstStep(t *testing.T) {
 	var revision string
 	var exitCode int
 	var output []byte
-	err = db.QueryRowContext(ctx, "SELECT revision,exit_code,output FROM workflow_experiments WHERE id = ? AND completed_step = ?", runID, 1).Scan(&revision, &exitCode, &output)
+	err = db.QueryRowContext(ctx, "SELECT revision,exit_code,output FROM workflow_experiments WHERE run_id = ? AND step = ?", runID, 1).Scan(&revision, &exitCode, &output)
 	if err != nil {
 		t.Fatal(err)
 	}
