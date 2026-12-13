@@ -14,19 +14,9 @@ import (
 )
 
 func TestStartWorkflowEnqueuesFirstStep(t *testing.T) {
-	dsn := os.Getenv("KILNFIX_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("KILNFIX_TEST_MYSQL_DSN is not set")
-	}
-
-	db, err := sql.Open("mysql", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
+	db := openIsolatedWorkflowTestDB(t, ctx)
 
 	queue := kiln.NewMySQL(db, nil, 1, 100*time.Millisecond)
 	runID, taskID, err := startWorkflow(ctx, db, queue)
@@ -96,6 +86,15 @@ func TestWorkerCompletesFirstStep(t *testing.T) {
 	err = db.QueryRowContext(ctx, "SELECT revision,exit_code,output FROM workflow_experiments WHERE run_id = ? AND step = ?", runID, 1).Scan(&revision, &exitCode, &output)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if revision != "e08319a" {
+		t.Errorf("run %d step 1 revision = %q, want e08319a", runID, revision)
+	}
+	if exitCode != 1 {
+		t.Errorf("run %d step 1 exit_code = %d, want 1", runID, exitCode)
+	}
+	if string(output) != "no task available" {
+		t.Errorf("run %d step 1 output = %q, want %q", runID, output, "no task available")
 	}
 }
 
