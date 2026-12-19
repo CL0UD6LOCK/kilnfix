@@ -148,3 +148,34 @@ func waitForTask(ctx context.Context, db *sql.DB, taskID int64) error {
 		}
 	}
 }
+
+type Outcome string
+
+const (
+	Reproduced    Outcome = "reproduced"
+	NotReproduced Outcome = "not_reproduced"
+	Inconclusive  Outcome = "inconclusive"
+)
+
+type Action string
+
+const (
+	DiagnoseBug           Action = "diagnose_bug"
+	RepeatExperiment      Action = "repeat_experiment"
+	PlanNewExperiment     Action = "plan_new_experiment"
+	HandleExperimentError Action = "handle_experiment_error"
+)
+
+func nextAction(result Outcome, misses, limit int) Action {
+	if result == Reproduced {
+		return DiagnoseBug
+	} else if result == NotReproduced {
+		if misses < limit {
+			return RepeatExperiment
+		} else {
+			return PlanNewExperiment
+		}
+	} else {
+		return HandleExperimentError
+	}
+}
